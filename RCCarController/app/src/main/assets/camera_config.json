@@ -1,0 +1,12 @@
+{
+  "ipAddress": "192.168.4.1",
+  "port": 81,
+  "streamEndpoint": "/stream",
+  "statusEndpoint": "/status",
+  "controlEndpoint": "/control",
+  "resolution": "VGA",
+  "targetFps": 25,
+  "quality": 10,
+  "maxRetryCount": 3,
+  "connectionTimeoutMs": 5000
+}
