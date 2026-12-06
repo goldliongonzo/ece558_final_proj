@@ -4,9 +4,9 @@ import android.content.Context
 import org.json.JSONObject
 
 data class CameraConfig(
-    val ipAddress: String = "192.168.4.1",
-    val port: Int = 81,
-    val streamEndpoint: String = "/stream",
+    val ipAddress: String = "192.168.0.56",
+    val port: Int = 80,
+    val streamEndpoint: String = "",
     val statusEndpoint: String = "/status",
     val controlEndpoint: String = "/control",
     val resolution: String = "VGA",
@@ -55,7 +55,7 @@ data class CameraConfig(
             return CameraConfig(
                 ipAddress = json.optString("ipAddress", "192.168.4.1"),
                 port = json.optInt("port", 81),
-                streamEndpoint = json.optString("streamEndpoint", "/stream"),
+                streamEndpoint = json.optString("streamEndpoint", ""),
                 statusEndpoint = json.optString("statusEndpoint", "/status"),
                 controlEndpoint = json.optString("controlEndpoint", "/control"),
                 resolution = json.optString("resolution", "VGA"),
