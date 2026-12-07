@@ -12,13 +12,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -29,7 +30,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +46,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.rccarcontroller.ui.theme.RCCarControllerTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,16 +60,52 @@ fun RemoteControlScreen(
 ) {
     val context = LocalContext.current
     val cameraConfig = remember { CameraConfig.loadFromAssets(context) }
+    val mqttConfig = remember { MqttConfig.load(context) }
 
     var cameraEnabled by remember { mutableStateOf(isCameraEnabled) }
     var cameraState by remember { mutableStateOf<CameraStreamState>(CameraStreamState.Disconnected) }
     var retryTrigger by remember { mutableIntStateOf(0) }
+
+    var joystickX by remember { mutableFloatStateOf(0f) }
+    var joystickY by remember { mutableFloatStateOf(0f) }
+
+    var packetsSentCount by remember { mutableIntStateOf(0) }
+    var isPublishingActive by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         val activity = context as? Activity
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         onDispose {
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+    }
+
+    // Continuous MQTT Telemetry Loop (Sends payload every publishIntervalMs)
+    LaunchedEffect(mqttConfig) {
+        var originSentCount = 0
+
+        while (isActive) {
+            val x = joystickX
+            val y = joystickY
+            val isAtOrigin = (abs(x) < 0.01f && abs(y) < 0.01f)
+
+            if (isAtOrigin) {
+                if (originSentCount < mqttConfig.originRepeatCount) {
+                    MqttManager.publishJoystickState(0f, 0f)
+                    originSentCount++
+                    packetsSentCount++
+                    isPublishingActive = true
+                } else {
+                    isPublishingActive = false
+                }
+            } else {
+                originSentCount = 0
+                MqttManager.publishJoystickState(x, y)
+                packetsSentCount++
+                isPublishingActive = true
+            }
+
+            delay(mqttConfig.publishIntervalMs)
         }
     }
 
@@ -160,111 +204,122 @@ fun RemoteControlScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .padding(24.dp),
+                    .padding(start = 12.dp, end = 24.dp, top = 16.dp, bottom = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Left side: Steering / Directional Controls (D-Pad style)
+                // Left side: Videogame Controller Analog Stick (Positioned close to left edge)
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.padding(start = 8.dp)
                 ) {
-                    // Forward Button
-                    ControlButton(text = "▲", onClick = {})
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(24.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // Left Button
-                        ControlButton(text = "◄", onClick = {})
-                        // Center indicator / stop
-                        Box(
-                            modifier = Modifier
-                                .size(60.dp)
-                                .background(
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
-                                    shape = RoundedCornerShape(12.dp)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "RC",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                    JoystickView(
+                        size = 200.dp,
+                        thumbSize = 76.dp,
+                        onMove = { x, y ->
+                            joystickX = x
+                            joystickY = y
                         }
-                        // Right Button
-                        ControlButton(text = "►", onClick = {})
-                    }
+                    )
+
                     Spacer(modifier = Modifier.height(8.dp))
-                    // Backward Button
-                    ControlButton(text = "▼", onClick = {})
+
+                    // Real-time Joystick Position Telemetry Readout
+                    Box(
+                        modifier = Modifier
+                            .background(
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = String.format(Locale.US, "X: %+.2f | Y: %+.2f", joystickX, joystickY),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
-                // Right side: Action / Accessory Buttons (Stop, Lights, Horn, Turbo)
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier = Modifier.weight(1f)
+                // Right side: Telemetry & MQTT Stream Dashboard Card
+                Card(
+                    modifier = Modifier
+                        .width(260.dp)
+                        .padding(vertical = 8.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+                    )
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        ActionControlButton(text = "LIGHTS", onClick = {})
-                        ActionControlButton(text = "HORN", onClick = {})
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        ActionControlButton(text = "TURBO", onClick = {})
-                        ActionControlButton(text = "STOP", onClick = {})
+                        Text(
+                            text = "MQTT TELEMETRY",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            letterSpacing = 1.2.sp
+                        )
+
+                        Text(
+                            text = "Topic: ${mqttConfig.controlTopic}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Text(
+                            text = "Interval: ${mqttConfig.publishIntervalMs}ms",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Spacer(modifier = Modifier.height(2.dp))
+
+                        // Payload JSON Box
+                        val currentThrottle = (joystickY * 100f).roundToInt()
+                        val currentSteering = (joystickX * 100f).roundToInt()
+                        Box(
+                            modifier = Modifier
+                                .background(
+                                    color = Color.Black.copy(alpha = 0.5f),
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                                .padding(8.dp)
+                        ) {
+                            Text(
+                                text = "{\"throttle\": $currentThrottle, \"steering\": $currentSteering}",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(2.dp))
+
+                        // Stream Status Line
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = if (isPublishingActive) "🟢" else "⏸️",
+                                fontSize = 12.sp
+                            )
+                            Text(
+                                text = if (isPublishingActive) "Streaming Telemetry" else "Idle (Origin Limit)",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isPublishingActive) Color(0xFF81C784) else Color.Gray
+                            )
+                        }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-fun ControlButton(text: String, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        modifier = Modifier.size(72.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    ) {
-        Text(
-            text = text,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold
-        )
-    }
-}
-
-@Composable
-fun ActionControlButton(text: String, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        modifier = Modifier
-            .width(130.dp)
-            .height(56.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    ) {
-        Text(
-            text = text,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold
-        )
     }
 }
 
