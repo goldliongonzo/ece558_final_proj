@@ -4,9 +4,9 @@ import android.content.Context
 import org.json.JSONObject
 
 data class CameraConfig(
-    val ipAddress: String = "192.168.0.56",
-    val port: Int = 80,
-    val streamEndpoint: String = "",
+    val ipAddress: String = "192.168.4.1",
+    val port: Int = 81,
+    val streamEndpoint: String = "/stream",
     val statusEndpoint: String = "/status",
     val controlEndpoint: String = "/control",
     val resolution: String = "VGA",
@@ -21,8 +21,16 @@ data class CameraConfig(
      */
     val streamUrl: String
         get() {
-            val formattedEndpoint = if (streamEndpoint.startsWith("/")) streamEndpoint else "/$streamEndpoint"
-            return "http://$ipAddress:$port$formattedEndpoint"
+            val formattedEndpoint = when {
+                streamEndpoint.isBlank() -> ""
+                streamEndpoint.startsWith("/") -> streamEndpoint
+                else -> "/$streamEndpoint"
+            }
+            return if (port == 80 || port == 0) {
+                "http://$ipAddress$formattedEndpoint"
+            } else {
+                "http://$ipAddress:$port$formattedEndpoint"
+            }
         }
 
     /**
@@ -30,7 +38,7 @@ data class CameraConfig(
      * E.g., "http://192.168.4.1:81"
      */
     val baseUrl: String
-        get() = "http://$ipAddress:$port"
+        get() = if (port == 80 || port == 0) "http://$ipAddress" else "http://$ipAddress:$port"
 
     fun toJsonString(): String {
         val json = JSONObject()
@@ -49,13 +57,14 @@ data class CameraConfig(
 
     companion object {
         private const val ASSET_FILE_NAME = "camera_config.json"
+        private const val PREFS_NAME = "rccar_camera_prefs"
 
         fun fromJsonString(jsonString: String): CameraConfig {
             val json = JSONObject(jsonString)
             return CameraConfig(
                 ipAddress = json.optString("ipAddress", "192.168.4.1"),
                 port = json.optInt("port", 81),
-                streamEndpoint = json.optString("streamEndpoint", ""),
+                streamEndpoint = json.optString("streamEndpoint", "/stream"),
                 statusEndpoint = json.optString("statusEndpoint", "/status"),
                 controlEndpoint = json.optString("controlEndpoint", "/control"),
                 resolution = json.optString("resolution", "VGA"),
@@ -74,6 +83,32 @@ data class CameraConfig(
                 e.printStackTrace()
                 CameraConfig()
             }
+        }
+
+        fun load(context: Context): CameraConfig {
+            val baseConfig = loadFromAssets(context)
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+            return baseConfig.copy(
+                ipAddress = prefs.getString("ipAddress", baseConfig.ipAddress) ?: baseConfig.ipAddress,
+                port = prefs.getInt("port", baseConfig.port),
+                streamEndpoint = prefs.getString("streamEndpoint", baseConfig.streamEndpoint) ?: baseConfig.streamEndpoint
+            )
+        }
+
+        fun saveToPrefs(context: Context, config: CameraConfig) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit()
+                .putString("ipAddress", config.ipAddress)
+                .putInt("port", config.port)
+                .putString("streamEndpoint", config.streamEndpoint)
+                .apply()
+        }
+
+        fun resetToDefaults(context: Context): CameraConfig {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().clear().apply()
+            return loadFromAssets(context)
         }
     }
 }

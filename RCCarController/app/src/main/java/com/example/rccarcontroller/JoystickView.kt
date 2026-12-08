@@ -5,24 +5,19 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlin.math.atan2
@@ -34,7 +29,7 @@ import kotlin.math.sqrt
 fun JoystickView(
     modifier: Modifier = Modifier,
     size: Dp = 200.dp,
-    thumbSize: Dp = 70.dp,
+    thumbSize: Dp = 72.dp,
     onMove: (x: Float, y: Float) -> Unit = { _, _ -> }
 ) {
     val density = LocalDensity.current
@@ -46,8 +41,8 @@ fun JoystickView(
     val offsetX = remember { Animatable(0f) }
     val offsetY = remember { Animatable(0f) }
 
-    val accentColor = Color.Transparent
-    val thumbCapColor = MaterialTheme.colorScheme.primaryContainer
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val primaryContainer = MaterialTheme.colorScheme.primaryContainer
     val darkBaseColor = Color(0xFF1E1E24)
     val outerRimColor = Color(0xFF2D2D38)
 
@@ -112,43 +107,40 @@ fun JoystickView(
                         onMove(0f, 0f)
                     }
                 )
-            },
-        contentAlignment = Alignment.Center
+            }
     ) {
-        // Outer Gamepad Joystick Housing Base
-        Canvas(modifier = Modifier.size(size)) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
             val center = Offset(size.toPx() / 2f, size.toPx() / 2f)
-            val radius = size.toPx() / 2f - 4.dp.toPx()
+            val baseRadius = size.toPx() / 2f - 4.dp.toPx()
 
-            // Solid dark recessed socket base
+            // 1. Solid dark recessed socket base
             drawCircle(
                 color = darkBaseColor,
-                radius = radius,
+                radius = baseRadius,
                 center = center
             )
 
-            // Outer metallic rim stroke
+            // 2. Outer metallic rim stroke
             drawCircle(
                 color = outerRimColor,
-                radius = radius,
+                radius = baseRadius,
                 center = center,
                 style = Stroke(width = 4.dp.toPx())
             )
 
-            // Outer accent ring outline
+            // 3. Outer accent ring outline
             drawCircle(
-                color = accentColor.copy(alpha = 0.5f),
-                radius = radius - 3.dp.toPx(),
+                color = primaryColor.copy(alpha = 0.5f),
+                radius = baseRadius - 3.dp.toPx(),
                 center = center,
                 style = Stroke(width = 2.dp.toPx())
             )
 
-            // Cardinal notch marks (N, S, E, W)
-            val notchOffset = radius - 8.dp.toPx()
+            // 4. Cardinal notch marks (N, S, E, W)
+            val notchOffset = baseRadius - 8.dp.toPx()
             val notchLen = 8.dp.toPx()
-            val notchColor = accentColor.copy(alpha = 0.7f)
+            val notchColor = primaryColor.copy(alpha = 0.7f)
 
-            // North & South
             drawLine(
                 color = notchColor,
                 start = Offset(center.x, center.y - notchOffset),
@@ -161,7 +153,6 @@ fun JoystickView(
                 end = Offset(center.x, center.y + notchOffset),
                 strokeWidth = 3.dp.toPx()
             )
-            // East & West
             drawLine(
                 color = notchColor,
                 start = Offset(center.x - notchOffset, center.y),
@@ -174,34 +165,31 @@ fun JoystickView(
                 end = Offset(center.x + notchOffset, center.y),
                 strokeWidth = 3.dp.toPx()
             )
-        }
 
-        // Inner Solid-Colored Movable Joystick Cap
-        Box(
-            modifier = Modifier
-                .offset { IntOffset(offsetX.value.toInt(), offsetY.value.toInt()) }
-                .size(thumbSize)
-                .shadow(elevation = 8.dp, shape = CircleShape)
-                .clip(CircleShape)
-        ) {
-            Canvas(modifier = Modifier.size(thumbSize)) {
-                val thumbCenter = Offset(size.toPx() / 2f, size.toPx() / 2f)
-                val radius = size.toPx() / 2f
+            // 5. Solid-Colored Movable Joystick Thumbstick Cap
+            val thumbCenter = Offset(center.x + offsetX.value, center.y + offsetY.value)
+            val thumbRadius = thumbSize.toPx() / 2f
 
-                // Solid primary cap background
-                drawCircle(
-                    color = thumbCapColor,
-                    radius = radius,
-                    center = thumbCenter
-                )
+            // Solid outer primary border ring
+            drawCircle(
+                color = primaryColor,
+                radius = thumbRadius,
+                center = thumbCenter
+            )
 
-                // Solid inner center circle
-                drawCircle(
-                    color = accentColor,
-                    radius = radius * 0.45f,
-                    center = thumbCenter
-                )
-            }
+            // Solid primaryContainer cap fill
+            drawCircle(
+                color = primaryContainer,
+                radius = thumbRadius - 3.dp.toPx(),
+                center = thumbCenter
+            )
+
+            // Solid inner center circle
+            drawCircle(
+                color = primaryColor,
+                radius = thumbRadius * 0.45f,
+                center = thumbCenter
+            )
         }
     }
 }
