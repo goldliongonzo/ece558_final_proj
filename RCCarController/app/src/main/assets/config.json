@@ -1,0 +1,14 @@
+{
+  "broker_url": "c21faeda.ala.dedicated.aws.emqxcloud.com",
+  "port": 1883,
+  "username": "ece558_al_co_hu",
+  "password": "alancollinhussein",
+  "control_topic": "rccar/control",
+  "qos": 1,
+  "retain": false,
+  "connection_timeout_sec": 15,
+  "keep_alive_sec": 60,
+  "clean_session": true,
+  "publish_interval_ms": 100,
+  "origin_repeat_count": 3
+}
