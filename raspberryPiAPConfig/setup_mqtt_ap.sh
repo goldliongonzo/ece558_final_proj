@@ -1,63 +1,56 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# --- Configuration ---
-SSID="MQTTAccessPoint"
-WIFI_PASS="DemoPass1234"   # Minimum 8 characters
-AP_IP="192.168.4.1"
-COUNTRY="US"
-# ---------------------
+AP_CON_NAME="MQTTAccessPoint"
+AP_SSID="MQTTAccessPoint"
+AP_PASS="DemoPass1234"
+AP_IP="192.168.4.1/24"
+WIFI_IFACE="wlan0"
 
-if [[ $EUID -ne 0 ]]; then
-  echo "Run this script with sudo: sudo bash $0"
-  exit 1
-fi
+echo "[1/4] Installing Mosquitto broker and clients..."
+sudo apt-get update -qq
+sudo apt-get install -y mosquitto mosquitto-clients
 
-echo "[1/4] Installing Mosquitto and NetworkManager DHCP support..."
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-apt-get install -y -qq mosquitto mosquitto-clients dnsmasq-base
-
-echo "[2/4] Configuring Mosquitto to listen on all interfaces at boot..."
-cat << 'EOF' > /etc/mosquitto/conf.d/local.conf
+echo "[2/4] Configuring Mosquitto for open local access on port 1883..."
+sudo mkdir -p /etc/mosquitto/conf.d
+cat << 'EOF' | sudo tee /etc/mosquitto/conf.d/local_ap.conf > /dev/null
 listener 1883 0.0.0.0
 allow_anonymous true
 EOF
-systemctl enable mosquitto
-systemctl restart mosquitto
+sudo systemctl enable mosquitto
+sudo systemctl restart mosquitto
 
-echo "[3/4] Configuring persistent Wi-Fi Access Point (${SSID})..."
-raspi-config nonint do_wifi_country "$COUNTRY"
-rfkill unblock wifi
-nmcli radio wifi on
+echo "[3/4] Configuring NetworkManager 2.4 GHz WPA2-CCMP hotspot..."
+sudo nmcli radio wifi on
 
-nmcli con delete "$SSID" 2>/dev/null || true
-nmcli con add type wifi ifname wlan0 mode ap con-name "$SSID" ssid "$SSID" autoconnect yes
-nmcli con modify "$SSID" \
+# Remove existing profile if re-running so settings apply cleanly
+if nmcli -t -f NAME con show | grep -qx "$AP_CON_NAME"; then
+  sudo nmcli con delete "$AP_CON_NAME"
+fi
+
+sudo nmcli con add type wifi ifname "$WIFI_IFACE" con-name "$AP_CON_NAME" autoconnect yes ssid "$AP_SSID"
+sudo nmcli con modify "$AP_CON_NAME" \
   connection.autoconnect-priority 100 \
-  wifi.band bg \
-  wifi.channel 6 \
-  802-11-wireless.powersave 2 \
-  wifi-sec.key-mgmt wpa-psk \
-  wifi-sec.psk "$WIFI_PASS" \
+  802-11-wireless.mode ap \
+  802-11-wireless.band bg \
+  802-11-wireless.channel 6 \
   ipv4.method shared \
-  ipv4.addresses "${AP_IP}/24" \
-  ipv6.method disabled
+  ipv4.addresses "$AP_IP" \
+  ipv6.method ignore \
+  wifi-sec.key-mgmt wpa-psk \
+  wifi-sec.psk "$AP_PASS" \
+  wifi-sec.proto rsn \
+  wifi-sec.pairwise ccmp \
+  wifi-sec.group ccmp \
+  wifi-sec.pmf 1
 
-nmcli con up "$SSID"
-sleep 2
+echo "[4/4] Applying SSH QoS fix for hotspot stability..."
+sudo mkdir -p /etc/ssh/sshd_config.d
+printf "IPQoS none\nUseDNS no\n" | sudo tee /etc/ssh/sshd_config.d/99-ap-fix.conf > /dev/null
+sudo systemctl reload ssh
 
-echo "[4/4] Verifying Mosquitto and Access Point..."
-systemctl is-active --quiet mosquitto
-ip -4 addr show wlan0 | grep -q "$AP_IP"
+echo "Starting hotspot..."
+sudo nmcli con up "$AP_CON_NAME"
 
-(sleep 1 && mosquitto_pub -h "$AP_IP" -t "setup/check" -m "broker-ok") &
-MSG=$(mosquitto_sub -h "$AP_IP" -t "setup/check" -C 1 -W 5)
-
-echo ""
-echo "=== SETUP COMPLETE ==="
-echo "Wi-Fi SSID:  $SSID"
-echo "Wi-Fi Pass:  $WIFI_PASS"
-echo "Broker IP:   $AP_IP"
-echo "Broker Port: 1883"
-echo "Self-Test:   $MSG"
+echo "Done! Active AP settings:"
+nmcli -f 802-11-wireless.band,802-11-wireless.channel,wifi-sec.key-mgmt,wifi-sec.proto,wifi-sec.pairwise,wifi-sec.pmf con show "$AP_CON_NAME"
