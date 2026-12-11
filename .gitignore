@@ -10,3 +10,9 @@
 .idea/vcs.xml
 .idea/caches/deviceStreaming.xml
 .idea/inspectionProfiles/Project_Default.xml
+
+build/
+
+.pio/
+
+.DS_Store

@@ -1,0 +1,38 @@
+---
+config:
+  theme: base
+  themeVariables:
+    primaryColor: "#1E3A5F"
+    primaryTextColor: "#FFFFFF"
+    primaryBorderColor: "#94A3B8"
+    lineColor: "#64748B"
+    clusterBkg: "#E5E7EB"
+    clusterBorder: "#94A3B8"
+    titleColor: "#202829"
+    edgeLabelBackground: "#FFFFFF"
+    textColor: "#475569"
+    fontSize: "16px"
+  themeCSS: |
+    .node rect {
+      filter: drop-shadow(3px 3px 3px #9CA3AF);
+      rx: 6px;
+      ry: 6px;
+    }
+    .edgeLabel, .edgeLabel p, .edgeLabel span {
+      background-color: #FFFFFF !important;
+      color: #475569 !important;
+    }
+---
+
+flowchart TB
+    A["Robot Firmware"]
+
+    A --> B["Control ESP32-S3"]
+    A --> C["Camera ESP32-S3"]
+
+    B --> D["Wi-Fi / MQTT"]
+    B --> E["Motor Control"]
+    B --> F["Sensor Acquisition"]
+
+    C --> G["Image Acquisition"]
+    C --> H["HTTP Streaming"]

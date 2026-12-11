@@ -1,0 +1,46 @@
+---
+config:
+  theme: base
+  themeVariables:
+    primaryColor: "#1E3A5F"
+    primaryTextColor: "#FFFFFF"
+    primaryBorderColor: "#94A3B8"
+    lineColor: "#64748B"
+    clusterBkg: "#E5E7EB"
+    clusterBorder: "#94A3B8"
+    titleColor: "#202829"
+    edgeLabelBackground: "#FFFFFF"
+    textColor: "#475569"
+    fontSize: "16px"
+  themeCSS: |
+    .node rect {
+      filter: drop-shadow(3px 3px 3px #9CA3AF);
+      rx: 6px;
+      ry: 6px;
+    }
+    .edgeLabel, .edgeLabel p, .edgeLabel span {
+      background-color: #FFFFFF !important;
+      color: #475569 !important;
+    }
+---
+
+flowchart TB
+    MQTT["MQTT Broker"]
+
+    subgraph FW["Control Firmware"]
+        NET["Networking / MQTT"]
+        DRIVE["Drive Controller"]
+        MOTOR["Motor Controller"]
+        SENSOR["Sensor Modules"]
+
+        NET --> DRIVE
+        DRIVE --> MOTOR
+        SENSOR -.-> NET
+    end
+
+    MQTT <--> NET
+    MOTOR --> DRIVER["TB6612 Motor Driver"]
+    DRIVER --> L["Left Motors"]
+    DRIVER --> R["Right Motors"]
+    US["Ultrasonic Sensor"] --> SENSOR
+    BAT["Battery Feedback"] --> SENSOR
